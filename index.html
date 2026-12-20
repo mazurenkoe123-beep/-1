@@ -1,0 +1,1609 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Мечта — 3D-комната</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            background: #e9e1d5;
+            font-family: Arial, sans-serif;
+            color: #594735;
+        }
+
+        canvas {
+            display: block;
+            touch-action: none;
+        }
+
+        .title {
+            position: absolute;
+            top: 25px;
+            left: 30px;
+            pointer-events: none;
+        }
+
+        .title h1 {
+            font-family: Georgia, serif;
+            font-size: 38px;
+            font-weight: normal;
+            letter-spacing: 3px;
+        }
+
+        .title p {
+            margin-top: 7px;
+            font-size: 12px;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            color: #94764b;
+        }
+
+        .controls {
+            position: absolute;
+            bottom: 25px;
+            left: 25px;
+            padding: 18px 22px;
+            background: rgba(255, 252, 246, 0.9);
+            border: 1px solid rgba(180, 145, 90, 0.3);
+            border-radius: 20px;
+            backdrop-filter: blur(12px);
+            box-shadow: 0 8px 30px rgba(80, 55, 25, 0.1);
+            pointer-events: none;
+        }
+
+        .controls h3 {
+            margin-bottom: 12px;
+            font-size: 16px;
+        }
+
+        .controls p {
+            font-size: 14px;
+            margin: 8px 0;
+        }
+
+        .light-status {
+            position: absolute;
+            top: 25px;
+            right: 25px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border: 1px solid #d5bc8a;
+            border-radius: 30px;
+            padding: 13px 20px;
+            background: #fffaf0;
+            color: #73562f;
+            font-size: 14px;
+            cursor: pointer;
+            transition: 0.3s;
+            box-shadow: 0 5px 20px #0000000d;
+        }
+
+        .light-status:hover {
+            transform: translateY(-2px);
+            background: #fff4d8;
+        }
+
+        .dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #ffbd42;
+            box-shadow: 0 0 12px #ffbd42;
+        }
+
+        .light-status.off .dot {
+            background: #a9a39a;
+            box-shadow: none;
+        }
+
+        #reset {
+            position: absolute;
+            right: 25px;
+            bottom: 25px;
+            padding: 13px 20px;
+            border: 1px solid #d5bc8a;
+            border-radius: 25px;
+            background: #fffaf0;
+            color: #73562f;
+            cursor: pointer;
+            font-size: 14px;
+            transition: 0.3s;
+        }
+
+        #reset:hover {
+            background: #edd9b7;
+        }
+
+        #tooltip {
+            position: absolute;
+            display: none;
+            background: #493a2e;
+            color: white;
+            border-radius: 10px;
+            padding: 10px 15px;
+            font-size: 13px;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        @media (max-width: 600px) {
+            .title {
+                top: 18px;
+                left: 15px;
+            }
+
+            .title h1 {
+                font-size: 27px;
+            }
+
+            .title p {
+                font-size: 9px;
+            }
+
+            .controls {
+                bottom: 75px;
+                left: 15px;
+                padding: 12px 15px;
+            }
+
+            .controls p {
+                font-size: 12px;
+            }
+
+            .light-status {
+                right: 12px;
+                top: 15px;
+                padding: 10px;
+                font-size: 12px;
+            }
+
+            #reset {
+                bottom: 15px;
+                right: 15px;
+            }
+        }
+    </style>
+
+    <!-- Three.js и дополнительные модули одной версии -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+
+<body>
+
+    <div class="title">
+        <h1>Мечта</h1>
+        <p>Моя идеальная комната</p>
+    </div>
+
+    <div class="controls">
+        <h3>Управление</h3>
+        <p>🖱️ Зажми ЛКМ — вращение</p>
+        <p>🔍 Колёсико — приближение</p>
+        <p>💡 Нажми на лампу — свет</p>
+        <p>📱 На телефоне — жесты пальцами</p>
+    </div>
+
+    <button class="light-status" id="lightButton">
+        <span class="dot"></span>
+        <span id="lightText">Свет включён</span>
+    </button>
+
+    <button id="reset">↺ Вернуть камеру</button>
+
+    <div id="tooltip">Нажми на лампу</div>
+
+    <script type="module">
+
+        import * as THREE from 'three';
+
+        import {
+            OrbitControls
+        } from 'three/addons/controls/OrbitControls.js';
+
+        import {
+            RoundedBoxGeometry
+        } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+
+        // ==========================================
+        // 1. СОЗДАНИЕ СЦЕНЫ
+        // ==========================================
+
+        const scene = new THREE.Scene();
+
+        scene.background = new THREE.Color(0xe9e1d5);
+
+        const camera = new THREE.PerspectiveCamera(
+            38,
+            window.innerWidth / window.innerHeight,
+            0.1,
+            100
+        );
+
+        const renderer = new THREE.WebGLRenderer({
+            antialias: true
+        });
+
+        renderer.setSize(
+            window.innerWidth,
+            window.innerHeight
+        );
+
+        renderer.setPixelRatio(
+            Math.min(window.devicePixelRatio, 2)
+        );
+
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+
+        document.body.appendChild(renderer.domElement);
+
+
+        // ==========================================
+        // 2. УПРАВЛЕНИЕ КАМЕРОЙ
+        // ==========================================
+
+        const controls = new OrbitControls(
+            camera,
+            renderer.domElement
+        );
+
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.07;
+
+        controls.enablePan = false;
+
+        controls.minDistance = 4;
+        controls.maxDistance = 45;
+
+        controls.minPolarAngle = 0.15;
+        controls.maxPolarAngle = Math.PI / 2 - 0.05;
+
+        controls.target.set(0, 1.1, 0);
+
+        function resetCamera() {
+
+            const aspect = window.innerWidth / window.innerHeight;
+
+            const distance = Math.max(14.5, 14 / aspect);
+
+            const direction = new THREE.Vector3(
+                8,
+                7,
+                11
+            ).normalize();
+
+            controls.target.set(0, 1.1, 0);
+
+            camera.position.copy(direction)
+                .multiplyScalar(distance)
+                .add(controls.target);
+
+            controls.maxDistance = Math.max(45, distance + 5);
+
+            controls.update();
+        }
+
+        resetCamera();
+
+        document.getElementById('reset')
+            .addEventListener('click', resetCamera);
+
+
+        // ==========================================
+        // 3. МАТЕРИАЛЫ И ЦВЕТА КОМНАТЫ
+        // ==========================================
+
+        function material(color, roughness = 0.75, metalness = 0) {
+
+            return new THREE.MeshStandardMaterial({
+                color,
+                roughness,
+                metalness
+            });
+        }
+
+        const white = material(0xfffcf5);
+        const beige = material(0xe6d3b9);
+        const cream = material(0xf6ebd9);
+        const wood = material(0xbc9066);
+        const lightWood = material(0xd9b68d);
+        const darkWood = material(0x916a49);
+
+        const fabric = material(0xd4b99a, 0.95);
+        const blanketColor = material(0xe8d6bf, 1);
+        const pillowColor = material(0xfff9ee, 1);
+
+        const gold = material(0xd5a64e, 0.25, 0.75);
+
+        const wallColor = material(0xf5ebdd);
+        const accentWall = material(0xe7d5be);
+
+        const green = material(0x72875a);
+        const darkGreen = material(0x49643e);
+
+        const black = material(0x34302e);
+        const rugColor = material(0xeee0ca, 1);
+
+
+        // ==========================================
+        // 4. ФУНКЦИИ СОЗДАНИЯ ГЕОМЕТРИИ
+        // ==========================================
+
+        function addMesh(geometry, mat, x, y, z, parent = scene) {
+
+            const mesh = new THREE.Mesh(geometry, mat);
+
+            mesh.position.set(x, y, z);
+
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+
+            parent.add(mesh);
+
+            return mesh;
+        }
+
+        // Прямоугольный объект
+
+        function box(w, h, d, x, y, z, mat, parent = scene) {
+
+            return addMesh(
+                new THREE.BoxGeometry(w, h, d),
+                mat,
+                x, y, z,
+                parent
+            );
+        }
+
+        // Объект со скруглёнными краями
+
+        function rounded(
+            w, h, d,
+            x, y, z,
+            mat,
+            radius = 0.06,
+            parent = scene
+        ) {
+
+            return addMesh(
+                new RoundedBoxGeometry(
+                    w, h, d,
+                    4,
+                    radius
+                ),
+                mat,
+                x, y, z,
+                parent
+            );
+        }
+
+        // Цилиндр
+
+        function cylinder(
+            top, bottom, height,
+            x, y, z,
+            mat,
+            parent = scene
+        ) {
+
+            return addMesh(
+                new THREE.CylinderGeometry(
+                    top,
+                    bottom,
+                    height,
+                    40
+                ),
+                mat,
+                x, y, z,
+                parent
+            );
+        }
+
+        // Сфера или эллипсоид
+
+        function sphere(
+            x, y, z,
+            sx, sy, sz,
+            mat,
+            parent = scene
+        ) {
+
+            const mesh = addMesh(
+                new THREE.SphereGeometry(1, 32, 24),
+                mat,
+                x, y, z,
+                parent
+            );
+
+            mesh.scale.set(sx, sy, sz);
+
+            return mesh;
+        }
+
+
+        // ==========================================
+        // 5. ОСВЕЩЕНИЕ И ТЕНИ
+        // ==========================================
+
+        const hemisphere = new THREE.HemisphereLight(
+            0xfff6e5,
+            0xcbb79e,
+            1.45
+        );
+
+        scene.add(hemisphere);
+
+        // Основной мягкий свет с открытой стороны
+
+        const sun = new THREE.DirectionalLight(
+            0xffedd2,
+            2.2
+        );
+
+        sun.position.set(5, 9, 6);
+
+        sun.castShadow = true;
+
+        sun.shadow.mapSize.width = 2048;
+        sun.shadow.mapSize.height = 2048;
+
+        sun.shadow.camera.left = -7;
+        sun.shadow.camera.right = 7;
+        sun.shadow.camera.top = 7;
+        sun.shadow.camera.bottom = -7;
+        sun.shadow.camera.near = 0.5;
+        sun.shadow.camera.far = 30;
+
+        sun.shadow.bias = -0.0003;
+        sun.shadow.normalBias = 0.025;
+
+        scene.add(sun);
+
+        // Дополнительный рассеянный свет
+
+        const fillLight = new THREE.DirectionalLight(
+            0xfff8ec,
+            0.65
+        );
+
+        fillLight.position.set(-3, 5, 3);
+
+        scene.add(fillLight);
+
+
+        // ==========================================
+        // 6. ПОЛ И ДВЕ СТЕНЫ
+        // ==========================================
+
+        // Размер комнаты — 8 на 6 метров.
+        // Верхняя поверхность пола находится на Y = 0.
+
+        box(
+            8.16, 0.22, 6.16,
+            -0.08, -0.15, -0.08,
+            darkWood
+        );
+
+        // Деревянные доски пола
+
+        const floorMaterials = [
+            material(0xd9b890),
+            material(0xd5b18a),
+            material(0xe0c09b),
+            material(0xdabb97)
+        ];
+
+        for (let i = 0; i < 20; i++) {
+
+            box(
+                7.995, 0.04, 0.296,
+                0, -0.02, -2.85 + i * 0.3,
+                floorMaterials[i % 4]
+            );
+        }
+
+        // Задняя стена
+
+        box(
+            8.16, 3.6, 0.16,
+            -0.08, 1.8, -3.08,
+            accentWall
+        );
+
+        // Левая стена
+
+        box(
+            0.16, 3.6, 6,
+            -4.08, 1.8, 0,
+            wallColor
+        );
+
+        // Светлые плинтусы вдоль стен
+
+        box(
+            8, 0.13, 0.045,
+            0, 0.065, -2.9775,
+            white
+        );
+
+        box(
+            0.045, 0.13, 5.955,
+            -3.9775, 0.065, 0.0225,
+            white
+        );
+
+        // Золотая отделка верхних краёв стен
+
+        box(
+            8.16, 0.045, 0.16,
+            -0.08, 3.6225, -3.08,
+            gold
+        );
+
+        box(
+            0.16, 0.045, 6,
+            -4.08, 3.6225, 0,
+            gold
+        );
+
+
+        // ==========================================
+        // 7. ШИРОКАЯ КРОВАТЬ
+        // ==========================================
+
+        // Кровать расположена у задней стены.
+
+        const bedX = 0.35;
+        const bedZ = -0.8;
+
+        // Четыре ножки кровати
+
+        for (const x of [-1.25, 1.25]) {
+
+            for (const z of [-1.52, 1.52]) {
+
+                cylinder(
+                    0.085, 0.07, 0.18,
+                    bedX + x,
+                    0.09,
+                    bedZ + z,
+                    gold
+                );
+            }
+        }
+
+        // Мягкое основание
+
+        rounded(
+            3.05, 0.32, 3.65,
+            bedX, 0.34, bedZ,
+            fabric,
+            0.09
+        );
+
+        // Матрас
+
+        rounded(
+            2.95, 0.3, 3.55,
+            bedX, 0.65, bedZ,
+            white,
+            0.12
+        );
+
+        // Высокое мягкое изголовье
+
+        rounded(
+            3.15, 1.55, 0.22,
+            bedX, 0.775, -2.76,
+            fabric,
+            0.08
+        );
+
+        // Вертикальные декоративные секции изголовья
+
+        for (let i = 0; i < 7; i++) {
+
+            rounded(
+                0.42, 0.93, 0.09,
+                bedX - 1.35 + i * 0.45,
+                1.045,
+                -2.605,
+                beige,
+                0.04
+            );
+        }
+
+        // Две большие подушки
+
+        for (const offset of [-0.71, 0.71]) {
+
+            rounded(
+                1.32, 0.24, 0.7,
+                bedX + offset,
+                0.92,
+                -2.12,
+                pillowColor,
+                0.115
+            );
+        }
+
+        // Основное одеяло
+
+        rounded(
+            3.01, 0.18, 2.56,
+            bedX, 0.89, -0.32,
+            blanketColor,
+            0.085
+        );
+
+        // Декоративный плед в ногах кровати
+
+        rounded(
+            3.03, 0.09, 0.68,
+            bedX, 1.025, 0.46,
+            fabric,
+            0.04
+        );
+
+        // Золотистые полоски на пледе
+
+        for (const z of [0.21, 0.71]) {
+
+            box(
+                2.94, 0.008, 0.025,
+                bedX, 1.074, z,
+                gold
+            );
+        }
+
+
+        // ==========================================
+        // 8. ПРИКРОВАТНАЯ ТУМБОЧКА
+        // ==========================================
+
+        // Тумбочка стоит справа от кровати.
+
+        const nightX = 2.65;
+        const nightZ = -2.25;
+
+        for (const x of [-0.35, 0.35]) {
+
+            for (const z of [-0.29, 0.29]) {
+
+                cylinder(
+                    0.035, 0.025, 0.16,
+                    nightX + x,
+                    0.08,
+                    nightZ + z,
+                    gold
+                );
+            }
+        }
+
+        rounded(
+            0.96, 0.57, 0.82,
+            nightX, 0.445, nightZ,
+            lightWood,
+            0.035
+        );
+
+        // Два выдвижных ящика
+
+        for (const y of [0.31, 0.58]) {
+
+            rounded(
+                0.87, 0.235, 0.035,
+                nightX, y, nightZ + 0.4275,
+                cream,
+                0.015
+            );
+
+            box(
+                0.23, 0.025, 0.055,
+                nightX, y, nightZ + 0.4725,
+                gold
+            );
+        }
+
+        // Столешница тумбочки на высоте 0.8 метра
+
+        rounded(
+            1.02, 0.07, 0.88,
+            nightX, 0.765, nightZ,
+            white,
+            0.025
+        );
+
+
+        // ==========================================
+        // 9. ИНТЕРАКТИВНАЯ НАСТОЛЬНАЯ ЛАМПА
+        // ==========================================
+
+        const lamp = new THREE.Group();
+
+        lamp.position.set(nightX, 0.8, nightZ);
+
+        scene.add(lamp);
+
+        // Золотое основание лампы
+
+        cylinder(
+            0.2, 0.22, 0.055,
+            0, 0.0275, 0,
+            gold,
+            lamp
+        );
+
+        // Стойка
+
+        cylinder(
+            0.032, 0.032, 0.42,
+            0, 0.265, 0,
+            gold,
+            lamp
+        );
+
+        // Декоративная часть стойки
+
+        sphere(
+            0, 0.475, 0,
+            0.065, 0.065, 0.065,
+            gold,
+            lamp
+        );
+
+        // Светящийся абажур
+
+        const shadeMaterial = new THREE.MeshStandardMaterial({
+            color: 0xffedc9,
+            emissive: 0xffc56a,
+            emissiveIntensity: 0.85,
+            roughness: 0.85,
+            side: THREE.DoubleSide
+        });
+
+        const shade = addMesh(
+            new THREE.CylinderGeometry(
+                0.21, 0.32, 0.4,
+                64, 1, true
+            ),
+            shadeMaterial,
+            0, 0.675, 0,
+            lamp
+        );
+
+        shade.castShadow = false;
+
+        // Золотые края абажура
+
+        function lampRing(radius, y) {
+
+            const ring = addMesh(
+                new THREE.TorusGeometry(radius, 0.009, 12, 64),
+                gold,
+                0, y, 0,
+                lamp
+            );
+
+            ring.rotation.x = Math.PI / 2;
+
+            ring.castShadow = false;
+        }
+
+        lampRing(0.32, 0.475);
+        lampRing(0.21, 0.875);
+
+        // Крепления абажура к центральной стойке
+
+        for (let i = 0; i < 3; i++) {
+
+            const angle = i * Math.PI * 2 / 3;
+
+            const support = box(
+                0.32, 0.012, 0.012,
+                Math.cos(angle) * 0.16,
+                0.475,
+                Math.sin(angle) * 0.16,
+                gold,
+                lamp
+            );
+
+            support.rotation.y = -angle;
+            support.castShadow = false;
+        }
+
+        // Лампочка внутри абажура
+
+        const bulbMaterial = new THREE.MeshStandardMaterial({
+            color: 0xfff7df,
+            emissive: 0xffdb91,
+            emissiveIntensity: 3
+        });
+
+        const bulb = sphere(
+            0, 0.62, 0,
+            0.1, 0.145, 0.1,
+            bulbMaterial,
+            lamp
+        );
+
+        bulb.castShadow = false;
+
+        // Настоящий источник тёплого света
+
+        const lampLight = new THREE.PointLight(
+            0xffcf83,
+            9,
+            6.5,
+            2
+        );
+
+        lampLight.position.set(0, 0.65, 0);
+
+        lampLight.castShadow = true;
+
+        lampLight.shadow.mapSize.set(1024, 1024);
+        lampLight.shadow.bias = -0.001;
+        lampLight.shadow.normalBias = 0.015;
+        lampLight.shadow.camera.near = 0.05;
+
+        lamp.add(lampLight);
+
+        // Мягкий ореол вокруг лампы.
+        // Создаётся программно без внешних изображений.
+
+        const glowCanvas = document.createElement('canvas');
+
+        glowCanvas.width = 256;
+        glowCanvas.height = 256;
+
+        const glowContext = glowCanvas.getContext('2d');
+
+        const gradient = glowContext.createRadialGradient(
+            128, 128, 0,
+            128, 128, 128
+        );
+
+        gradient.addColorStop(0, 'rgba(255,220,150,0.65)');
+        gradient.addColorStop(0.35, 'rgba(255,200,100,0.22)');
+        gradient.addColorStop(1, 'rgba(255,190,80,0)');
+
+        glowContext.fillStyle = gradient;
+        glowContext.fillRect(0, 0, 256, 256);
+
+        const glowTexture = new THREE.CanvasTexture(glowCanvas);
+
+        const glowMaterial = new THREE.SpriteMaterial({
+            map: glowTexture,
+            transparent: true,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
+        });
+
+        const glow = new THREE.Sprite(glowMaterial);
+
+        glow.position.set(0, 0.675, 0);
+        glow.scale.set(1.7, 1.7, 1);
+
+        glow.raycast = () => {};
+
+        lamp.add(glow);
+
+
+        // ==========================================
+        // 10. БОЛЬШОЙ ШКАФ
+        // ==========================================
+
+        // Шкаф стоит вдоль левой стены.
+        // Дверцы обращены внутрь комнаты.
+
+        const wardrobeX = -3.45;
+        const wardrobeZ = -1.5;
+
+        rounded(
+            0.94, 2.95, 2.65,
+            wardrobeX, 1.475, wardrobeZ,
+            lightWood,
+            0.035
+        );
+
+        // Три светлые дверцы
+
+        for (let i = 0; i < 3; i++) {
+
+            const z = wardrobeZ - 0.87 + i * 0.87;
+
+            rounded(
+                0.055, 2.81, 0.845,
+                -2.9525, 1.49, z,
+                cream,
+                0.02
+            );
+
+            // Вертикальные золотые ручки
+
+            box(
+                0.055, 0.65, 0.025,
+                -2.8975,
+                1.43,
+                z + 0.31,
+                gold
+            );
+        }
+
+        // Золотая линия сверху
+
+        box(
+            0.025, 0.025, 2.6,
+            -2.9675, 2.93, wardrobeZ,
+            gold
+        );
+
+
+        // ==========================================
+        // 11. ДЛИННЫЙ РАБОЧИЙ СТОЛ
+        // ==========================================
+
+        // Стол находится у левой стены перед шкафом.
+
+        const deskX = -3.36;
+        const deskZ = 1.5;
+
+        // Четыре металлические ножки
+
+        for (const x of [-0.42, 0.42]) {
+
+            for (const z of [-1.12, 1.12]) {
+
+                box(
+                    0.055, 0.78, 0.055,
+                    deskX + x,
+                    0.39,
+                    deskZ + z,
+                    gold
+                );
+            }
+        }
+
+        // Столешница, верхняя поверхность Y = 0.87
+
+        rounded(
+            1.08, 0.09, 2.65,
+            deskX, 0.825, deskZ,
+            lightWood,
+            0.035
+        );
+
+        // Небольшой ящик под столом
+
+        rounded(
+            0.88, 0.23, 0.65,
+            deskX, 0.665, 2.17,
+            cream,
+            0.025
+        );
+
+        box(
+            0.05, 0.025, 0.22,
+            deskX + 0.465,
+            0.665,
+            2.17,
+            gold
+        );
+
+
+        // ==========================================
+        // 12. НОУТБУК НА СТОЛЕ
+        // ==========================================
+
+        const laptopMaterial = material(0xb9b4ae, 0.35, 0.5);
+
+        // Нижняя часть ноутбука
+
+        rounded(
+            0.48, 0.025, 0.72,
+            -3.32, 0.8825, 1.42,
+            laptopMaterial,
+            0.012
+        );
+
+        // Клавиатура
+
+        box(
+            0.26, 0.006, 0.61,
+            -3.39, 0.898, 1.42,
+            black
+        );
+
+        // Тачпад
+
+        box(
+            0.1, 0.006, 0.22,
+            -3.17, 0.898, 1.42,
+            material(0x8e8b88)
+        );
+
+        // Экран ноутбука
+
+        rounded(
+            0.035, 0.46, 0.72,
+            -3.5425, 1.125, 1.42,
+            laptopMaterial,
+            0.015
+        );
+
+        const screenMaterial = new THREE.MeshStandardMaterial({
+            color: 0x455b68,
+            emissive: 0x527a90,
+            emissiveIntensity: 0.3
+        });
+
+        box(
+            0.008, 0.395, 0.66,
+            -3.521, 1.125, 1.42,
+            screenMaterial
+        );
+
+
+        // ==========================================
+        // 13. СТУЛ
+        // ==========================================
+
+        // Стул обращён в сторону рабочего стола.
+
+        const chairX = -2.18;
+        const chairZ = 1.42;
+
+        for (const x of [-0.25, 0.25]) {
+
+            for (const z of [-0.25, 0.25]) {
+
+                cylinder(
+                    0.025, 0.018, 0.46,
+                    chairX + x,
+                    0.23,
+                    chairZ + z,
+                    gold
+                );
+            }
+        }
+
+        // Мягкое сиденье
+
+        rounded(
+            0.72, 0.15, 0.72,
+            chairX, 0.535, chairZ,
+            fabric,
+            0.07
+        );
+
+        // Спинка стула
+
+        rounded(
+            0.13, 0.7, 0.72,
+            chairX + 0.295,
+            0.96,
+            chairZ,
+            fabric,
+            0.06
+        );
+
+
+        // ==========================================
+        // 14. МЯГКИЙ КОВЁР
+        // ==========================================
+
+        // Ковёр расположен перед кроватью.
+
+        rounded(
+            3.65, 0.035, 1.48,
+            0.4, 0.0175, 1.99,
+            rugColor,
+            0.015
+        );
+
+        // Декоративная окантовка
+
+        const rugBorder = material(0xc8aa79);
+
+        for (const z of [1.35, 2.63]) {
+
+            box(
+                3.43, 0.004, 0.025,
+                0.4, 0.037, z,
+                rugBorder
+            );
+        }
+
+        for (const x of [-1.315, 2.115]) {
+
+            box(
+                0.025, 0.004, 1.255,
+                x, 0.037, 1.99,
+                rugBorder
+            );
+        }
+
+
+        // ==========================================
+        // 15. КАРТИНЫ НА СТЕНЕ
+        // ==========================================
+
+        function createPainting(x, color, index) {
+
+            // Рама закреплена на задней стене
+
+            rounded(
+                0.83, 1.08, 0.06,
+                x, 2.42, -2.97,
+                gold,
+                0.02
+            );
+
+            // Холст
+
+            box(
+                0.74, 0.99, 0.02,
+                x, 2.42, -2.93,
+                white
+            );
+
+            // Абстрактное изображение солнца
+
+            const circle = addMesh(
+                new THREE.CircleGeometry(0.225, 64),
+                material(color),
+                x,
+                2.55,
+                -2.919
+            );
+
+            circle.castShadow = false;
+
+            // Декоративная геометрическая фигура
+
+            const shape = addMesh(
+                new THREE.CircleGeometry(
+                    0.29,
+                    64,
+                    0,
+                    Math.PI
+                ),
+                index === 1 ? fabric : lightWood,
+                x,
+                2.08,
+                -2.918
+            );
+
+            shape.castShadow = false;
+        }
+
+        createPainting(-0.65, 0xc5a16b, 0);
+        createPainting(0.35, 0xe7c791, 1);
+        createPainting(1.35, 0xb98d64, 2);
+
+
+        // ==========================================
+        // 16. КОМНАТНЫЕ РАСТЕНИЯ
+        // ==========================================
+
+        function createPlant(x, y, z, scale) {
+
+            const plant = new THREE.Group();
+
+            plant.position.set(x, y, z);
+            plant.scale.setScalar(scale);
+
+            scene.add(plant);
+
+            // Керамический горшок
+
+            cylinder(
+                0.29, 0.22, 0.45,
+                0, 0.225, 0,
+                white,
+                plant
+            );
+
+            // Золотая полоска на горшке
+
+            cylinder(
+                0.305, 0.3, 0.035,
+                0, 0.4675, 0,
+                gold,
+                plant
+            );
+
+            // Земля
+
+            cylinder(
+                0.28, 0.28, 0.012,
+                0, 0.491, 0,
+                darkWood,
+                plant
+            );
+
+            // Листья формируются из вытянутых сфер
+
+            for (let i = 0; i < 11; i++) {
+
+                const angle = i * 2.4;
+
+                const length = 0.6 + (i % 4) * 0.12;
+
+                const direction = new THREE.Vector3(
+                    Math.cos(angle) * 0.5,
+                    0.85 + (i % 3) * 0.15,
+                    Math.sin(angle) * 0.5
+                ).normalize();
+
+                const start = new THREE.Vector3(0, 0.497, 0);
+
+                const center = start.clone()
+                    .addScaledVector(direction, length / 2);
+
+                const leaf = sphere(
+                    center.x,
+                    center.y,
+                    center.z,
+                    0.095,
+                    length / 2,
+                    0.045,
+                    i % 2 === 0 ? green : darkGreen,
+                    plant
+                );
+
+                leaf.quaternion.setFromUnitVectors(
+                    new THREE.Vector3(0, 1, 0),
+                    direction
+                );
+            }
+        }
+
+        // Большое растение справа от кровати
+
+        createPlant(3.2, 0, 1.85, 1.15);
+
+        // Маленькое растение на рабочем столе
+
+        createPlant(-3.48, 0.87, 0.53, 0.36);
+
+
+        // ==========================================
+        // 17. КНИГИ И НЕБОЛЬШИЕ ДЕТАЛИ
+        // ==========================================
+
+        const bookColors = [
+            material(0xa98260),
+            material(0xe8d3ad),
+            material(0x8d9980)
+        ];
+
+        for (let i = 0; i < 3; i++) {
+
+            rounded(
+                0.38, 0.055, 0.48,
+                -3.4,
+                0.8975 + i * 0.055,
+                2.36,
+                bookColors[i],
+                0.012
+            );
+        }
+
+        // Круглое настенное зеркало в золотой раме
+
+        const mirrorFrame = addMesh(
+            new THREE.TorusGeometry(0.6, 0.035, 16, 80),
+            gold,
+            -3.96, 2.22, 1.5
+        );
+
+        mirrorFrame.rotation.y = Math.PI / 2;
+
+        const mirrorMaterial = new THREE.MeshStandardMaterial({
+            color: 0xcad8da,
+            metalness: 0.35,
+            roughness: 0.18
+        });
+
+        const mirror = addMesh(
+            new THREE.CircleGeometry(0.58, 80),
+            mirrorMaterial,
+            -3.965, 2.22, 1.5
+        );
+
+        mirror.rotation.y = Math.PI / 2;
+
+
+        // ==========================================
+        // 18. ИНТЕРАКТИВНОСТЬ ЛАМПЫ
+        // ==========================================
+
+        const raycaster = new THREE.Raycaster();
+
+        const pointer = new THREE.Vector2();
+
+        const lightButton = document.getElementById('lightButton');
+        const lightText = document.getElementById('lightText');
+        const tooltip = document.getElementById('tooltip');
+
+        let lightOn = true;
+
+        // Переключение света
+
+        function toggleLight() {
+
+            lightOn = !lightOn;
+
+            lightText.textContent = lightOn
+                ? 'Свет включён'
+                : 'Свет выключен';
+
+            lightButton.classList.toggle('off', !lightOn);
+
+            tooltip.textContent = lightOn
+                ? 'Выключить лампу'
+                : 'Включить лампу';
+        }
+
+        lightButton.addEventListener('click', toggleLight);
+
+
+        // Определяем объект под курсором
+
+        function isLampUnderPointer(event) {
+
+            const rect = renderer.domElement.getBoundingClientRect();
+
+            pointer.x =
+                ((event.clientX - rect.left) / rect.width) * 2 - 1;
+
+            pointer.y =
+                -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+            raycaster.setFromCamera(pointer, camera);
+
+            const intersections = raycaster.intersectObjects(
+                scene.children,
+                true
+            );
+
+            if (intersections.length === 0) {
+                return false;
+            }
+
+            let object = intersections[0].object;
+
+            while (object) {
+
+                if (object === lamp) {
+                    return true;
+                }
+
+                object = object.parent;
+            }
+
+            return false;
+        }
+
+
+        // Подсказка при наведении мыши
+
+        renderer.domElement.addEventListener(
+            'pointermove',
+            (event) => {
+
+                if (event.pointerType === 'touch') {
+                    return;
+                }
+
+                if (isLampUnderPointer(event)) {
+
+                    renderer.domElement.style.cursor = 'pointer';
+
+                    tooltip.style.display = 'block';
+
+                    tooltip.style.left =
+                        Math.min(event.clientX + 15, innerWidth - 180)
+                        + 'px';
+
+                    tooltip.style.top =
+                        Math.max(5, event.clientY - 45)
+                        + 'px';
+
+                    tooltip.textContent = lightOn
+                        ? 'Выключить лампу'
+                        : 'Включить лампу';
+
+                } else {
+
+                    renderer.domElement.style.cursor = 'grab';
+
+                    tooltip.style.display = 'none';
+                }
+            }
+        );
+
+        renderer.domElement.addEventListener('pointerleave', () => {
+
+            tooltip.style.display = 'none';
+        });
+
+
+        // Отличаем обычное нажатие от вращения камеры
+
+        let pointerStart = null;
+
+        renderer.domElement.addEventListener(
+            'pointerdown',
+            (event) => {
+
+                if (event.button !== 0 || !event.isPrimary) {
+                    pointerStart = null;
+                    return;
+                }
+
+                pointerStart = {
+                    x: event.clientX,
+                    y: event.clientY,
+                    id: event.pointerId
+                };
+            }
+        );
+
+        renderer.domElement.addEventListener(
+            'pointerup',
+            (event) => {
+
+                if (
+                    !pointerStart ||
+                    event.pointerId !== pointerStart.id
+                ) {
+                    return;
+                }
+
+                const distance = Math.hypot(
+                    event.clientX - pointerStart.x,
+                    event.clientY - pointerStart.y
+                );
+
+                pointerStart = null;
+
+                if (distance < 6 && isLampUnderPointer(event)) {
+
+                    toggleLight();
+                }
+            }
+        );
+
+        renderer.domElement.addEventListener(
+            'pointercancel',
+            () => {
+                pointerStart = null;
+            }
+        );
+
+
+        // ==========================================
+        // 19. ИЗМЕНЕНИЕ РАЗМЕРА ОКНА
+        // ==========================================
+
+        window.addEventListener('resize', () => {
+
+            camera.aspect =
+                window.innerWidth / window.innerHeight;
+
+            camera.updateProjectionMatrix();
+
+            renderer.setSize(
+                window.innerWidth,
+                window.innerHeight
+            );
+
+            renderer.setPixelRatio(
+                Math.min(window.devicePixelRatio, 2)
+            );
+        });
+
+
+        // ==========================================
+        // 20. АНИМАЦИЯ И ПЛАВНОЕ ВКЛЮЧЕНИЕ СВЕТА
+        // ==========================================
+
+        const clock = new THREE.Clock();
+
+        function animate() {
+
+            requestAnimationFrame(animate);
+
+            const delta = Math.min(clock.getDelta(), 0.1);
+
+            const smooth = 1 - Math.exp(-7 * delta);
+
+            // Плавно изменяем яркость лампы
+
+            lampLight.intensity = THREE.MathUtils.lerp(
+                lampLight.intensity,
+                lightOn ? 9 : 0,
+                smooth
+            );
+
+            // Изменяем свечение абажура
+
+            shadeMaterial.emissiveIntensity = THREE.MathUtils.lerp(
+                shadeMaterial.emissiveIntensity,
+                lightOn ? 0.85 : 0,
+                smooth
+            );
+
+            // Изменяем свечение лампочки
+
+            bulbMaterial.emissiveIntensity = THREE.MathUtils.lerp(
+                bulbMaterial.emissiveIntensity,
+                lightOn ? 3 : 0,
+                smooth
+            );
+
+            // Плавное исчезновение светового ореола
+
+            glowMaterial.opacity = THREE.MathUtils.lerp(
+                glowMaterial.opacity,
+                lightOn ? 0.85 : 0,
+                smooth
+            );
+
+            // При выключении лампы комната становится темнее
+
+            hemisphere.intensity = THREE.MathUtils.lerp(
+                hemisphere.intensity,
+                lightOn ? 1.45 : 0.65,
+                smooth
+            );
+
+            sun.intensity = THREE.MathUtils.lerp(
+                sun.intensity,
+                lightOn ? 2.2 : 1.05,
+                smooth
+            );
+
+            fillLight.intensity = THREE.MathUtils.lerp(
+                fillLight.intensity,
+                lightOn ? 0.65 : 0.25,
+                smooth
+            );
+
+            controls.update();
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+    </script>
+
+</body>
+</html>
